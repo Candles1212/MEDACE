@@ -1,4 +1,4 @@
-const { configuredProviders } = require('./_lib/ai');
+const { configuredProviders } = require('../lib/ai');
 module.exports = (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
