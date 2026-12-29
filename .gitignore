@@ -9,7 +9,6 @@ build/
 .flutter-versions
 coverage/
 *.iml
-
 # Android / IDE
 .idea/
 .vscode/
@@ -18,7 +17,10 @@ local.properties
 key.properties
 *.jks
 *.keystore
-
+# Node / secrets
+node_modules/
+.env
+.env.*
 # OS
 .DS_Store
 Thumbs.db
