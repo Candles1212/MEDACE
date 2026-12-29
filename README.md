@@ -24,7 +24,7 @@ API keys remain on the server. Never add them to Flutter source code or commit t
 - \`TAVILY_API_KEY\` — required for web research
 - \`OPENAI_MODEL\` — optional; defaults to \`gpt-4.1-mini\`
 
-Deploy the repository to Vercel after adding the variables.
+Deploy the API and Flutter web build to Vercel after adding the variables. Also add a GitHub Actions repository variable named `API_BASE_URL` containing your deployed Vercel origin so the Android APK knows where to send API requests.
 
 ## Local setup
 Install Flutter stable and Node.js 20+.
