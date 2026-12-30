@@ -1,6 +1,6 @@
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
-const { chat, configuredProviders } = require('../lib/ai');
+const { chat, chatWithFallback, configuredProviders } = require('../lib/ai');
 
 function reply(res, code, data) { return res.status(code).json(data); }
 function cors(res) {
@@ -87,11 +87,11 @@ module.exports = async (req, res) => {
 
     // Every configured model is invited to contribute. Provider failures are isolated and never exposed to the user.
     const contributionsSettled = await Promise.allSettled(models.map(async provider => {
-      const result = await chat(provider.id, [
+      const result = await chatWithFallback(provider.id, [
         { role: 'system', content: 'You are an academic research specialist. Produce evidence-led findings, identify uncertainty and contradictions, and cite only supplied source IDs such as [S1]. Never invent sources, statistics or quotations.' },
         { role: 'user', content: sharedEvidence + '\n\nProvide your independent research findings in a concise but substantive structure: key findings, supporting evidence with source IDs, disagreements or limitations, and unanswered questions.' }
       ], { maxTokens: 850 });
-      return { provider: provider.name, findings: String(result || '').slice(0, 4200) };
+      return { provider: result.providerId, findings: String(result.output || '').slice(0, 4200) };
     }));
     const contributions = contributionsSettled
       .filter(x => x.status === 'fulfilled' && x.value.findings.trim())
@@ -114,20 +114,22 @@ module.exports = async (req, res) => {
     ].join('\n\n');
     let report = '';
     try {
-      report = await chat(models.find(m => m.name === synthesizer.provider)?.id || models[0].id, [
+      const synthesis = await chatWithFallback(models.find(m => m.id === synthesizer.provider)?.id || models[0].id, [
         { role: 'system', content: 'You are a senior academic editor and research synthesizer. Produce a rigorous, coherent, well-structured report with accurate source markers.' },
         { role: 'user', content: synthesisPrompt }
       ], { maxTokens: 1800 });
+      report = synthesis.output;
     } catch (_) {
       // If the first synthesis model becomes unavailable, try other successful contributors.
       for (const c of contributions) {
         const p = models.find(m => m.name === c.provider);
         if (!p || p.id === (models.find(m => m.name === synthesizer.provider)?.id)) continue;
         try {
-          report = await chat(p.id, [
+          const synthesis = await chatWithFallback(p.id, [
             { role: 'system', content: 'You are a senior academic editor. Integrate the supplied research contributions into one evidence-led, well-structured report. Preserve source markers and uncertainty.' },
             { role: 'user', content: synthesisPrompt }
           ], { maxTokens: 1800 });
+          report = synthesis.output;
           if (report) break;
         } catch (_) { /* Try the next available contributor. */ }
       }
