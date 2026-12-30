@@ -1,4 +1,4 @@
-const { chat, configuredProviders } = require('../lib/ai');
+const { chatWithFallback, configuredProviders } = require('../lib/ai');
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -14,12 +14,13 @@ module.exports = async (req, res) => {
     if (!question || !report) return res.status(400).json({ error: 'Question and report are required.' });
     const requested = String(req.body?.provider || '').toLowerCase();
     const provider = available.find(p => p.id === requested) || available[0];
-    const answer = await chat(provider.id, [
+    const result = await chatWithFallback(provider.id, [
       { role: 'system', content: 'Answer follow-up questions using only the supplied research report and sources. Do not invent evidence. Preserve citations when relevant.' },
       { role: 'user', content: 'REPORT:\\n' + report + '\\n\\nSOURCES:\\n' + sources + '\\n\\nQUESTION:\\n' + question }
     ], { maxTokens: 1200 });
-    return res.status(200).json({ answer: answer || 'No answer returned.' });
+    return res.status(200).json({ answer: result.output || 'No answer returned.' });
   } catch (e) {
-    return res.status(500).json({ error: e.message || 'Unexpected chat error.' });
+    console.error('[ResearchMate follow-up failed]', e.message);
+    return res.status(500).json({ error: 'The answer is temporarily unavailable. Please try again.' });
   }
 };
