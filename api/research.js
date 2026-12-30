@@ -85,21 +85,22 @@ module.exports = async (req, res) => {
       'Collected web extracts:\n' + (sourceText || 'No web sources were returned.')
     ].join('\n\n');
 
-    // Every configured model is invited to contribute. Provider failures are isolated and never exposed to the user.
-    const contributionsSettled = await Promise.allSettled(models.map(async provider => {
-      const result = await chatWithFallback(provider.id, [
-        { role: 'system', content: 'You are an academic research specialist. Produce evidence-led findings, identify uncertainty and contradictions, and cite only supplied source IDs such as [S1]. Never invent sources, statistics or quotations.' },
-        { role: 'user', content: sharedEvidence + '\n\nProvide your independent research findings in a concise but substantive structure: key findings, supporting evidence with source IDs, disagreements or limitations, and unanswered questions.' }
-      ], { maxTokens: 850 });
-      return { provider: result.providerId, findings: String(result.output || '').slice(0, 4200) };
-    }));
-    const contributions = contributionsSettled
-      .filter(x => x.status === 'fulfilled' && x.value.findings.trim())
-      .map(x => x.value);
-    if (!contributions.length) return reply(res, 502, { error: 'Research could not be completed right now. Please try again later.' });
-
+    // Use one automatically selected model for the run. If it is rate-limited,
+    // unavailable or out of quota, chatWithFallback silently advances to the next
+    // configured provider. Provider changes are recorded only in server logs.
     const preferred = String(req.body?.provider || '').toLowerCase();
-    const synthesizer = contributions.find(c => models.find(m => m.name === c.provider)?.id === preferred) || contributions[0];
+    const primary = models.find(p => p.id === preferred) || models[0];
+    let contribution;
+    try {
+      contribution = await chatWithFallback(primary.id, [
+        { role: 'system', content: 'You are an academic research specialist. Produce evidence-led findings, identify uncertainty and contradictions, and cite only supplied source IDs such as [S1]. Never invent sources, statistics or quotations.' },
+        { role: 'user', content: sharedEvidence + '\\n\\nProvide independent research findings in a concise but substantive structure: key findings, supporting evidence with source IDs, disagreements or limitations, and unanswered questions.' }
+      ], { maxTokens: 1400 });
+    } catch (_) {
+      return reply(res, 502, { error: 'Research is temporarily unavailable. Please try again later.' });
+    }
+    const contributions = [{ provider: contribution.providerId, findings: String(contribution.output || '').slice(0, 9000) }];
+    if (!contributions[0].findings.trim()) return reply(res, 502, { error: 'Research could not be completed right now. Please try again later.' });
     const combined = contributions.map((c, i) => 'RESEARCH CONTRIBUTION ' + (i + 1) + '\n' + c.findings).join('\n\n').slice(0, 36000);
     const synthesisPrompt = [
       'Create the final, polished academic research report for ResearchMate AI by combining ALL successful independent AI contributions below.',
@@ -114,25 +115,14 @@ module.exports = async (req, res) => {
     ].join('\n\n');
     let report = '';
     try {
-      const synthesis = await chatWithFallback(models.find(m => m.id === synthesizer.provider)?.id || models[0].id, [
+      const synthesis = await chatWithFallback(contribution.providerId, [
         { role: 'system', content: 'You are a senior academic editor and research synthesizer. Produce a rigorous, coherent, well-structured report with accurate source markers.' },
         { role: 'user', content: synthesisPrompt }
       ], { maxTokens: 1800 });
       report = synthesis.output;
     } catch (_) {
-      // If the first synthesis model becomes unavailable, try other successful contributors.
-      for (const c of contributions) {
-        const p = models.find(m => m.name === c.provider);
-        if (!p || p.id === (models.find(m => m.name === synthesizer.provider)?.id)) continue;
-        try {
-          const synthesis = await chatWithFallback(p.id, [
-            { role: 'system', content: 'You are a senior academic editor. Integrate the supplied research contributions into one evidence-led, well-structured report. Preserve source markers and uncertainty.' },
-            { role: 'user', content: synthesisPrompt }
-          ], { maxTokens: 1800 });
-          report = synthesis.output;
-          if (report) break;
-        } catch (_) { /* Try the next available contributor. */ }
-      }
+      // The fallback pool is retried automatically by chatWithFallback.
+
     }
     if (!report) return reply(res, 502, { error: 'The combined report could not be prepared. Please try again.' });
     return reply(res, 200, {
