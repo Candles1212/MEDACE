@@ -94,7 +94,7 @@ module.exports = async (req, res) => {
     try {
       contribution = await chatWithFallback(primary.id, [
         { role: 'system', content: 'You are an academic research specialist. Produce evidence-led findings, identify uncertainty and contradictions, and cite only supplied source IDs such as [S1]. Never invent sources, statistics or quotations.' },
-        { role: 'user', content: sharedEvidence + '\\n\\nProvide independent research findings in a concise but substantive structure: key findings, supporting evidence with source IDs, disagreements or limitations, and unanswered questions.' }
+        { role: 'user', content: sharedEvidence + '\n\nProvide independent research findings in a concise but substantive structure: key findings, supporting evidence with source IDs, disagreements or limitations, and unanswered questions.' }
       ], { maxTokens: 1400 });
     } catch (_) {
       return reply(res, 502, { error: 'Research is temporarily unavailable. Please try again later.' });
