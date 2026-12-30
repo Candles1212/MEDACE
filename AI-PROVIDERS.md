@@ -26,10 +26,10 @@ Optional model overrides: OPENAI_MODEL, GEMINI_MODEL, ANTHROPIC_MODEL, DEEPSEEK_
 ## Endpoints
 - GET /api/providers — returns provider names and configured/not-configured status only; never returns secrets.
 - GET /api/agents — returns specialist agent catalog and provider status.
-- POST /api/agents — body: { "task": "...", "context": "...", "agents": ["director", "fact", "writer"] }. Omit agents to run all 17 in sequence. Calls configured model providers server-side, round-robin across available providers.
+- POST /api/agents — body: { "task": "...", "context": "...", "agents": ["director", "fact", "writer"] }. Omit agents to run all 17 in sequence. Selects one configured model automatically for each run and silently fails over to the next configured model when the active provider is unavailable or rate-limited.
 
 ## Important limitations
 - A configured status means an environment variable exists; it does not guarantee the key is valid or funded. A provider is validated only when a request is made.
 - Tavily, Exa and Firecrawl are listed as search services, not language-model agents in the current orchestration endpoint. The existing research endpoint continues to use Tavily.
-- Credentials are project-level Vercel environment variables, not per-student personal API keys. Per-user connections require authenticated accounts and secure user-scoped encrypted storage, which must be implemented before enabling that feature.
+- Provider failover details are written to server-side Vercel function logs; the student-facing research response does not identify the fallback provider. Credentials are project-level Vercel environment variables, not per-student personal API keys. Per-user connections require authenticated accounts and secure user-scoped encrypted storage, which must be implemented before enabling that feature.
 - Provider API access and billing are separate from ChatGPT subscriptions.
